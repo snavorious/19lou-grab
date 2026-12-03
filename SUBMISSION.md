@@ -105,6 +105,46 @@ confirmed by hand that its listing page genuinely contains no
 `forum-4-thread-...` links (a non-thread-listing board type), handled as
 a clean empty result, not a crash.
 
+## 3b. `run-warrior3`-equivalent validation: done
+
+The actual, unmodified `run-pipeline3` (seesaw-kit 0.10.3, the same engine
+`run-warrior3` uses) was run against this project, live, end to end --
+the same standard this warrior family's earlier projects' (kci-grab,
+scienceon-grab, bibbase-grab) SUBMISSION.md documents. Only ArchiveTeam-
+infrastructure endpoints were mocked (a local HTTP server standing in for
+the tracker, a local `rsync --daemon`); the live 19lou.com site was left
+completely untouched -- `ArchiveItem` still made real requests to the
+real site.
+
+Two real items run back to back in one pipeline process:
+
+* `thread:125:88411722588333015` (the real open ent-board thread) --
+  fetched both of its 2 real pages from the live site, correctly
+  recorded `archived`, produced a 5-record WARC (warcinfo + 2
+  request/response pairs), uploaded it via a real rsync transfer to the
+  mock target under the correct `<prefix>-<hash>-<timestamp>.<project>.
+  <dict_id>.warc.gz` naming convention, and got a real tracker `done`
+  confirmation.
+* `thread:464778:23191796197562258` (the real login-walled thread) --
+  correctly recorded `requires_login` (not a failure -- `archived: 0,
+  requires_login: 1` in the manifest), produced a 3-record WARC (the
+  login-wall response is itself preserved as evidence of the gate),
+  uploaded and confirmed the same way.
+
+Both WARCs confirmed readable via `warcio`'s own `ArchiveIterator`
+afterward. The manifest's own `archiver` field correctly reads
+`19lou-grab/0.1 (warcio/1.8.2)` from the very first run.
+
+One real plumbing bug surfaced and was fixed during this validation
+pass, not in the project's own code: the first mock tracker implementation
+matched request paths with `str.startswith("/request")`, but seesaw's
+real tracker client calls `<tracker_url>/<project>/multi=<N>/request`
+(the project/multi prefix comes first) -- the mock needed
+`str.endswith(...)` instead. This is a test-harness bug, not a
+19lou-grab bug, but worth noting since it means the first attempt at this
+validation silently looked like "no items available" rather than a clean
+pass or a clear error.
+
 ## 4. Still open
 
 * **No real tracker, channel, or project id.**
