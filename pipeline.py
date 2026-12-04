@@ -72,7 +72,7 @@ VERSION = "20261203.01"
 USER_AGENT = lou19core.UA
 OPERATOR = "Archive Team"
 TRACKER_ID = "19lou"
-TRACKER_HOST = "v1.api.tracker.archiveteam.org"
+TRACKER_HOST = "legacy-api.arpa.li"
 MULTI_ITEM_SIZE = 25
 
 DELAY = float(os.environ.get("LOU19_DELAY", "1.0"))
@@ -180,10 +180,11 @@ class ArchiveItem(SimpleTask):
                           extra_fields={
                               "operator": OPERATOR,
                               "http-header-user-agent": USER_AGENT,
-                              "19lou-dld-script-version": VERSION,
-                              "19lou-item":
+                              "x-wget-at-project-version": VERSION,
+                              "x-wget-at-project-name": TRACKER_ID,
+                              "x-wget-at-project-item-name":
                                   item["item_name"].replace("\0", " ")[:200],
-                              "19lou-item-count": str(item["item_count"]),
+                              "x-wget-at-project-item-count": str(item["item_count"]),
                               "archiver": SOFTWARE,
                           })
         started = time.time()
