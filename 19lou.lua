@@ -29,6 +29,9 @@ local retry_url = false
 local tries = 0
 local is_initial_url = true
 local discovered_outlinks = {}
+local url_item = {}
+local aborted_items = {}
+local url_tries = {}
 
 local NOT_FOUND_GB = "<title>404\210\179\195\230</title>"
 local LOGIN_GB = "<title>\211\195\187\167\181\199\194\188</title>"
@@ -59,14 +62,19 @@ local function extract_outlinks(text)
 end
 
 abort_item = function(item)
-  abortgrab = true
   if not item then
     item = item_name
   end
-  if item and not bad_items[item] then
-    io.stdout:write("Aborting item " .. tostring(item) .. ".\n")
-    io.stdout:flush()
-    bad_items[item] = true
+  if item then
+    aborted_items[item] = true
+    if item == item_name then
+      abortgrab = true
+    end
+    if not bad_items[item] then
+      io.stdout:write("Aborting item " .. tostring(item) .. ".\n")
+      io.stdout:flush()
+      bad_items[item] = true
+    end
   end
 end
 
@@ -116,19 +124,27 @@ find_item = function(url)
 end
 
 set_item = function(url)
+  if url_item[url] then
+    local owner = url_item[url]
+    if owner ~= item_name then
+      item_name = owner
+      abortgrab = (aborted_items[owner] == true)
+    end
+    return
+  end
   found = find_item(url)
   if found then
     item_type = found["type"]
     item_value = found["value"]
     item_name_new = found["raw"]
+    url_item[url] = item_name_new
     if item_name_new ~= item_name then
-      ids = {}
       ids[item_value] = true
-      abortgrab = false
       retry_url = false
       tries = 0
       is_initial_url = true
       item_name = item_name_new
+      abortgrab = (aborted_items[item_name] == true)
       print("Archiving item " .. item_name)
     end
   end
@@ -166,7 +182,8 @@ end
 wget.callbacks.get_urls = function(file, url, is_css, iri)
   local urls = {}
   downloaded[url] = true
-  if abortgrab then
+  local owner = url_item[url] or item_name
+  if owner and aborted_items[owner] then
     return urls
   end
 
@@ -180,7 +197,14 @@ wget.callbacks.get_urls = function(file, url, is_css, iri)
     extract_outlinks(html)
     local seen = {}
     local function queue_url(u, is_img)
-      if not u or seen[u] or processed(u) then
+      if not u or u == "" then
+        return
+      end
+      u = string.gsub(string.gsub(u, "&amp;", "&"), " ", "%%20")
+      if string.sub(u, 1, 2) == "//" then
+        u = "https:" .. u
+      end
+      if seen[u] or processed(u) then
         return
       end
       if not allowed(u, url) then
@@ -191,6 +215,7 @@ wget.callbacks.get_urls = function(file, url, is_css, iri)
       end
       seen[u] = true
       addedtolist[u] = true
+      url_item[u] = owner
       if is_img then
         table.insert(urls, {url = u})
       else
@@ -208,6 +233,9 @@ wget.callbacks.get_urls = function(file, url, is_css, iri)
     for img in string.gmatch(html, '[sS][rR][cC]=["\'](https?://[^"\'%s>]+)["\']') do
       queue_url(img, true)
     end
+    for img in string.gmatch(html, '[sS][rR][cC]=["\'](//[^"\'%s>]+)["\']') do
+      queue_url(img, true)
+    end
     for img in string.gmatch(html, 'data%-src=["\'](https?://[^"\'%s>]+)["\']') do
       queue_url(img, true)
     end
@@ -222,8 +250,12 @@ end
 wget.callbacks.write_to_warc = function(url, http_stat)
   local status_code = http_stat["statcode"]
   set_item(url["url"])
-  if not item_name then
+  local owner = url_item[url["url"]] or item_name
+  if not owner then
     abort_item()
+    return false
+  end
+  if aborted_items[owner] then
     return false
   end
 
@@ -261,6 +293,7 @@ wget.callbacks.write_to_warc = function(url, http_stat)
   end
 
   retry_url = false
+  url_tries[url["url"]] = 0
   return true
 end
 
@@ -275,26 +308,31 @@ wget.callbacks.httploop_result = function(url, err, http_stat)
     return wget.actions.EXIT
   end
   set_item(url_str)
-  if abortgrab then
-    abort_item()
+  local owner = url_item[url_str] or item_name
+  if owner and aborted_items[owner] then
+    abort_item(owner)
     return wget.actions.EXIT
   end
   if retry_url or status_code == 0 or status_code == 429 or status_code >= 500 then
     retry_url = false
-    tries = tries + 1
-    if tries > 5 then
+    local t = (url_tries[url_str] or 0) + 1
+    url_tries[url_str] = t
+    tries = t
+    if t > 5 then
+      url_tries[url_str] = 0
       tries = 0
-      abort_item()
+      abort_item(owner)
       return wget.actions.EXIT
     end
     local sleep_time = math.max(2, math.random(
-      math.floor(math.pow(2, tries - 0.5)),
-      math.floor(math.pow(2, tries))
+      math.floor(math.pow(2, t - 0.5)),
+      math.floor(math.pow(2, t))
     ))
     os.execute("sleep " .. sleep_time)
     return wget.actions.CONTINUE
   end
   downloaded[url_str] = true
+  url_tries[url_str] = 0
   tries = 0
   return wget.actions.NOTHING
 end
