@@ -26,6 +26,7 @@ local ids = {}
 
 local bad_items = {}
 local retry_url = false
+local tries = 0
 local is_initial_url = true
 
 local NOT_FOUND_GB = "<title>404\210\179\195\230</title>"
@@ -79,7 +80,7 @@ find_item = function(url)
       return {["type"] = "thread", ["value"] = fid .. ":" .. tid, ["raw"] = raw}
     end
   end
-  local fid, tid = string.match(url, "^https?://www%.19lou%.com/forum%-(%d+)%-thread%-(%d+)%-1%-1%.html$")
+  local fid, tid = string.match(url, "^https?://www%.19lou%.com/forum%-(%d+)%-thread%-(%d+)%-%d+%-1%.html")
   if fid and tid then
     return {["type"] = "thread", ["value"] = fid .. ":" .. tid, ["raw"] = "thread:" .. fid .. ":" .. tid}
   end
@@ -97,6 +98,7 @@ set_item = function(url)
       ids[item_value] = true
       abortgrab = false
       retry_url = false
+      tries = 0
       is_initial_url = true
       item_name = item_name_new
       print("Archiving item " .. item_name)
@@ -236,30 +238,35 @@ end
 wget.callbacks.httploop_result = function(url, err, http_stat)
   local status_code = http_stat["statcode"]
   local url_str = url["url"]
-
-  if not logged_response then
-    logged_response = true
-  end
-
   if killgrab then
     return wget.actions.ABORT
   end
-
+  if string.sub(url_str, 1, 12) == "item-name://" then
+    set_item(url_str)
+    return wget.actions.EXIT
+  end
   set_item(url_str)
   if abortgrab then
-    return wget.actions.ABORT
-  end
-
-  if retry_url or status_code == 0 or status_code == 429 or status_code >= 500 then
-    io.stdout:write("Retrying " .. url_str .. " (HTTP " .. tostring(status_code) .. ").\n")
-    io.stdout:flush()
-    retry_url = false
-    os.execute("sleep 2")
     abort_item()
-    return wget.actions.ABORT
+    return wget.actions.EXIT
   end
-
+  if retry_url or status_code == 0 or status_code == 429 or status_code >= 500 then
+    retry_url = false
+    tries = tries + 1
+    if tries > 5 then
+      tries = 0
+      abort_item()
+      return wget.actions.EXIT
+    end
+    local sleep_time = math.max(2, math.random(
+      math.floor(math.pow(2, tries - 0.5)),
+      math.floor(math.pow(2, tries))
+    ))
+    os.execute("sleep " .. sleep_time)
+    return wget.actions.CONTINUE
+  end
   downloaded[url_str] = true
+  tries = 0
   return wget.actions.NOTHING
 end
 
