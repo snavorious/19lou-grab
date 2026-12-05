@@ -205,6 +205,46 @@ def test_archive_item_mixed_results():
           "login-walled outcomes, the latter not counted as a failure")
 
 
+def test_archive_item_submits_backfeed_when_key_configured():
+    """Off by default (URLS_BACKFEED_KEY unset, as shipped): no call at
+    all. When an operator configures a real key, outlinks across the whole
+    batch (lou19core.archive_thread already finds these -- 19lou.com's own
+    domains already excluded) are submitted in one call."""
+    tmp = tempfile.mkdtemp()
+    real = lou19core.archive_thread
+    real_submit = P.submit_backfeed
+    calls = []
+
+    def fake_archive_thread(fid, tid, warc=None, delay=0.0, log=print):
+        return {"fid": fid, "tid": tid, "status": "archived", "title": "T",
+                "pages": 1, "bytes": 1000,
+                "outlinks": ["https://a.example/1", "https://shared.example/x"]}
+
+    lou19core.archive_thread = fake_archive_thread
+    P.submit_backfeed = lambda items, key, log=print: calls.append((list(items), key))
+    try:
+        item = _fake_item(tmp)
+        P.URLS_BACKFEED_KEY = None
+        P.run_archive_item(item)
+        assert calls == []   # unset by default -> never called
+
+        item2 = _fake_item(tmp)
+        P.URLS_BACKFEED_KEY = "urls-testkey123"
+        P.run_archive_item(item2)
+        assert len(calls) == 1
+        items, key = calls[0]
+        assert key == "urls-testkey123"
+        assert sorted(items) == sorted(
+            ["https://a.example/1", "https://shared.example/x"])
+    finally:
+        lou19core.archive_thread = real
+        P.submit_backfeed = real_submit
+        P.URLS_BACKFEED_KEY = None
+        shutil.rmtree(tmp)
+    print("test_pipeline: ArchiveItem submits batch outlinks to "
+          "the backfeed only when an operator has configured a real key")
+
+
 def test_archive_item_not_found_is_bad():
     tmp = tempfile.mkdtemp()
     real = lou19core.archive_thread
@@ -322,6 +362,7 @@ def main():
     test_resolve()
     test_prepare_dirs()
     test_archive_item_mixed_results()
+    test_archive_item_submits_backfeed_when_key_configured()
     test_archive_item_not_found_is_bad()
     test_setbadurls()
     test_movefiles()

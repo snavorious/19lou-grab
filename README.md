@@ -50,6 +50,13 @@ Multi-page threads are walked to completion: the first page's
 `data-maxPage` attribute gives the real page count, and every subsequent
 page is fetched in order (confirmed live against a real 2-page thread).
 
+Outbound links found on each page (`lou19core.extract_outlinks()`, with
+19lou.com's own domains already excluded) are collected across the whole
+batch and, for an operator who configures `LOU19_URLS_BACKFEED_KEY`,
+submitted to ArchiveTeam's separate URLs project -- off by default, since
+that key is a credential only ArchiveTeam issues once a project is
+registered, which this project isn't (see SUBMISSION.md).
+
 ## Deployment
 
 `lou19core.py` and `warcutil.py` live at the repo root alongside
