@@ -191,7 +191,7 @@ wget.callbacks.get_urls = function(file, url, is_css, iri)
     return urls
   end
 
-  local fid, tid, pnum = string.match(url, "^https?://www%.19lou%.com/forum%-(%d+)%-thread%-(%d+)%-(%d+)%-1%.html")
+  local fid, tid, pnum = string.match(url, "^https?://[%w%-%.]*19lou%.com/forum%-(%d+)%-thread%-(%d+)%-(%d+)%-1%.html")
   if fid and tid and pnum then
     extract_outlinks(html)
     local seen = {}
