@@ -114,11 +114,10 @@ find_item = function(url)
       return {["type"] = "thread", ["value"] = fid .. ":" .. tid, ["raw"] = raw}
     end
   end
-  if not item_name then
-    local fid, tid = string.match(url, "^https?://www%.19lou%.com/forum%-(%d+)%-thread%-(%d+)%-%d+%-1%.html")
-    if fid and tid then
-      return {["type"] = "thread", ["value"] = fid .. ":" .. tid, ["raw"] = "thread:" .. fid .. ":" .. tid}
-    end
+  -- See newsmth: redirect attribution must run for every URL in a batch.
+  local fid, tid = string.match(url, "^https?://[%w%-%.]*19lou%.com/forum%-(%d+)%-thread%-(%d+)%-%d+%-1%.html")
+  if fid and tid then
+    return {["type"] = "thread", ["value"] = fid .. ":" .. tid, ["raw"] = "thread:" .. fid .. ":" .. tid}
   end
   return nil
 end
